@@ -97,7 +97,6 @@ function AnnouncementSurface({
   const { t } = useTranslation();
   const rawAnnouncementState = useAnnouncementStore((state) => state.state);
   // Ad-free build: campaign announcements are not surfaced.
-  const campaignActive = false;
   const announcementState = rawAnnouncementState;
   const loading = useAnnouncementStore((state) => state.loading);
   const fetchState = useAnnouncementStore((state) => state.fetchState);
