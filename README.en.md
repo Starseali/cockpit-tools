@@ -27,7 +27,7 @@ A **universal AI IDE account management tool**, currently supporting **Antigravi
 
 > This is an independently maintained ad-free fork of the [upstream project](https://github.com/jlcodes99/cockpit-tools). Promotional banners, commercial campaign popups, affiliate tracking, and partner badges are removed while API Relay, provider setup, and core account-management features are retained.
 >
-> The upstream updater is disabled; install future ad-free builds manually from this repository's release artifacts.
+> The upstream updater is disabled; install future ad-free builds manually from this repository's GitHub Actions artifacts.
 
 ---
 
