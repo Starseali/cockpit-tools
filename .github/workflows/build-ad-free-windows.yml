@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ad-free-v1.5.5-port
+      - ad-free
   pull_request:
     branches:
       - ad-free
