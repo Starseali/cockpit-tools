@@ -43,8 +43,9 @@ test('cached campaign announcement and unread badge disappear outside the period
   const campaign = notice(APIKEY_FUN_CAMPAIGN.id);
   const other = notice('other');
   const state: AnnouncementState = { announcements: [campaign, other], unreadIds: [campaign.id, other.id], popupAnnouncement: campaign };
-  assert.equal(filterApiKeyFunCampaignAnnouncement(state, true), state);
-  assert.deepEqual(filterApiKeyFunCampaignAnnouncement(state, false), { announcements: [other], unreadIds: [other.id], popupAnnouncement: null });
+  const filtered = { announcements: [other], unreadIds: [other.id], popupAnnouncement: null };
+  assert.deepEqual(filterApiKeyFunCampaignAnnouncement(state, true), filtered);
+  assert.deepEqual(filterApiKeyFunCampaignAnnouncement(state, false), filtered);
   assert.equal(state.announcements.length, 2);
   assert.equal(filterApiKeyFunCampaignAnnouncement({ ...state, popupAnnouncement: other }, false).popupAnnouncement, other);
 });
