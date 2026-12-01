@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - ad-free-v1.5.5-port
+  pull_request:
+    branches:
+      - ad-free
   workflow_dispatch:
 
 permissions:
