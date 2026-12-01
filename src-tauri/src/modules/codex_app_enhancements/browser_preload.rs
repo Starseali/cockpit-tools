@@ -458,16 +458,10 @@ async fn run_bounded(
         let mut tick = tokio::time::interval(Duration::from_millis(50));
         loop {
             tokio::select! { biased;
-                changed = source.changed() => {
-                    if changed.is_err() { break; }
-                    let next = source.borrow_and_update().clone();
-                    if next != script { revision += 1; script = next; browser.update(script.as_deref(), revision).await?; }
-                }
-                _ = tick.tick() => {
-                    if browser.pending.values().any(|p| p.sent.elapsed() >= command_timeout) {
-                        return Err("browser preload CDP command timed out".into());
-                    }
-                }
+                // Drain already-queued CDP lifecycle events before applying a
+                // newer configuration. In particular, a detached session must
+                // not receive a script update just because both branches became
+                // ready in the same poll cycle.
                 message = browser.socket.next() => {
                     let Some(message) = message else { return Err("browser preload transport closed".into()); };
                     match message.map_err(|_| "browser preload transport failed")? {
@@ -477,6 +471,16 @@ async fn run_bounded(
                         }
                         Message::Close(_) => return Err("browser preload transport closed".into()),
                         _ => {},
+                    }
+                }
+                changed = source.changed() => {
+                    if changed.is_err() { break; }
+                    let next = source.borrow_and_update().clone();
+                    if next != script { revision += 1; script = next; browser.update(script.as_deref(), revision).await?; }
+                }
+                _ = tick.tick() => {
+                    if browser.pending.values().any(|p| p.sent.elapsed() >= command_timeout) {
+                        return Err("browser preload CDP command timed out".into());
                     }
                 }
             }
