@@ -521,6 +521,7 @@ async fn exchange(
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::os::unix::process::CommandExt as _;
 
     struct FixtureProcess(std::process::Child);
 
@@ -543,6 +544,10 @@ mod tests {
         let start = |profile: &Path| {
             FixtureProcess(
                 std::process::Command::new(&executable)
+                    // /bin/sleep may be a multicall coreutils binary. Preserve
+                    // its expected argv[0] while keeping the custom executable
+                    // path so process ownership matching exercises CODEX_CLI_PATH.
+                    .arg0("sleep")
                     .arg("30")
                     .current_dir(sandbox.path())
                     .env("CODEX_HOME", profile)
