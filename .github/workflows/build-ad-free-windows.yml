@@ -9,7 +9,7 @@ on:
     branches:
       - ad-free
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 0,12 * * *"
   workflow_dispatch:
     inputs:
       check_upstream:
@@ -19,73 +19,149 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: ad-free-windows-${{ github.ref }}
-  cancel-in-progress: true
+  group: ad-free-windows-${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream)) && 'upstream' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
-  sync-upstream:
-    name: Check and sync official release
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream) }}
+  prepare:
+    name: Select and prepare build source
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
     outputs:
-      updated: ${{ steps.sync.outputs.updated }}
-      release_tag: ${{ steps.sync.outputs.release_tag }}
-      commit_sha: ${{ steps.sync.outputs.commit_sha }}
+      build: ${{ steps.select.outputs.build }}
+      release_tag: ${{ steps.select.outputs.release_tag }}
+      notice_issue: ${{ steps.select.outputs.notice_issue }}
+      base_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.base_sha || github.sha }}
+      source_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.source_sha || github.sha }}
+      bundle_name: ${{ steps.merge.outputs.bundle_name }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ad-free
-          fetch-depth: 0
-      - name: Check official release and merge it into ad-free
-        id: sync
+      - name: Check whether the latest official release needs a build
+        id: select
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_UPSTREAM: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream) }}
         run: |
           set -euo pipefail
-          latest_tag="$(curl -fsSL https://api.github.com/repos/jlcodes99/cockpit-tools/releases/latest | jq -r '.tag_name')"
-          if [[ -z "$latest_tag" || "$latest_tag" == "null" ]]; then
-            echo "Could not determine the latest official release tag."
-            exit 1
-          fi
-
-          latest_version="${latest_tag#v}"
-          current_version="$(node -p "require('./package.json').version")"
-          echo "Official release: $latest_tag"
-          echo "Current ad-free branch version: $current_version"
-          echo "release_tag=$latest_tag" >> "$GITHUB_OUTPUT"
-
-          if [[ "$(printf '%s\n%s\n' "$current_version" "$latest_version" | sort -V | tail -n1)" == "$current_version" ]]; then
-            echo "The ad-free branch is already at this version or newer."
-            echo "updated=false" >> "$GITHUB_OUTPUT"
+          if [[ "$CHECK_UPSTREAM" != true ]]; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/jlcodes99/cockpit-tools.git
-          git fetch --no-tags upstream "refs/tags/$latest_tag:refs/tags/$latest_tag"
-
-          if ! git merge-base HEAD "$latest_tag" >/dev/null; then
-            echo "The official release does not share history with the ad-free branch; refusing an unsafe merge."
+          latest_tag="$(curl -fsSL --retry 3 https://api.github.com/repos/jlcodes99/cockpit-tools/releases/latest | jq -r .tag_name)"
+          if [[ ! "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected official release tag: $latest_tag"
             exit 1
           fi
 
-          git merge --no-edit --no-ff "$latest_tag"
-          git push origin HEAD:refs/heads/ad-free
-          echo "updated=true" >> "$GITHUB_OUTPUT"
-          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # v1.5.5 was built and verified before this scheduled workflow.
+          baseline=1.5.5
+          if [[ "$(printf '%s\n%s\n' "$baseline" "${latest_tag#v}" | sort -V | tail -n 1)" == "$baseline" ]]; then
+            echo "Official release $latest_tag is at or below the verified baseline."
+            exit 0
+          fi
+
+          issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and (((.body // "") | split("\n") | first) == "<!-- cockpit-ad-free-notices -->")) | .number' |
+            sed -n '1p')"
+          if [[ -n "$issue" ]]; then
+            comments="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$issue/comments?per_page=100" \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | .body')"
+            if grep -Fqx -- "<!-- cockpit-ad-free:$latest_tag -->" <<< "$comments"; then
+              echo "A verified build of $latest_tag has already been announced."
+              exit 0
+            fi
+          fi
+
+          {
+            echo 'build=true'
+            echo "release_tag=$latest_tag"
+            echo "notice_issue=$issue"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.select.outputs.release_tag != ''
+        with:
+          ref: ad-free
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the official release in the runner
+        id: merge
+        if: steps.select.outputs.release_tag != ''
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.select.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          base="$(git rev-parse HEAD)"
+          git fetch --no-tags https://github.com/jlcodes99/cockpit-tools.git "refs/tags/$RELEASE_TAG"
+          upstream="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            merge --no-edit --no-ff "$upstream"
+
+          version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+          if [[ "v$version" != "$RELEASE_TAG" ]]; then
+            echo "::error::Merged package version v$version does not match $RELEASE_TAG."
+            exit 1
+          fi
+
+          source="$(git rev-parse HEAD)"
+          {
+            echo "base_sha=$base"
+            echo "source_sha=$source"
+          } >> "$GITHUB_OUTPUT"
+          if [[ "$source" != "$base" ]]; then
+            git bundle create "$RUNNER_TEMP/cockpit-source.bundle" HEAD "^$base"
+            echo "bundle_name=cockpit-ad-free-source-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.merge.outputs.bundle_name != ''
+        with:
+          name: ${{ steps.merge.outputs.bundle_name }}
+          path: ${{ runner.temp }}/cockpit-source.bundle
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
   verify:
     name: Verify ad-free source
     runs-on: ubuntu-latest
-    needs: sync-upstream
-    if: ${{ always() && (needs.sync-upstream.result == 'success' || needs.sync-upstream.result == 'skipped') && (github.event_name != 'schedule' || needs.sync-upstream.outputs.updated == 'true') && (github.event_name != 'workflow_dispatch' || !inputs.check_upstream || needs.sync-upstream.outputs.updated == 'true') }}
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
     steps:
-      - uses: actions/checkout@v4
+      - &checkout_source
+        uses: actions/checkout@v4
         with:
-          ref: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream)) && 'ad-free' || github.ref }}
+          ref: ${{ needs.prepare.outputs.base_sha }}
+          fetch-depth: ${{ needs.prepare.outputs.bundle_name != '' && '0' || '1' }}
+          persist-credentials: false
+      - &download_source
+        uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.bundle_name != ''
+        with:
+          name: ${{ needs.prepare.outputs.bundle_name }}
+          path: ${{ runner.temp }}/cockpit-source
+      - &select_source
+        name: Check out the exact prepared commit
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          BUNDLE_NAME: ${{ needs.prepare.outputs.bundle_name }}
+        run: |
+          if ($env:BUNDLE_NAME) {
+            $bundle = Join-Path $env:RUNNER_TEMP 'cockpit-source/cockpit-source.bundle'
+            git fetch --no-tags $bundle HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Could not load the prepared source bundle.' }
+            if ((git rev-parse FETCH_HEAD) -ne $env:SOURCE_SHA) { throw 'Source bundle does not match the prepared commit.' }
+            git checkout --detach FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check out the prepared commit.' }
+          }
+          if ((git rev-parse HEAD) -ne $env:SOURCE_SHA) { throw 'Checked-out commit does not match the prepared source.' }
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -106,12 +182,15 @@ jobs:
   build-windows:
     name: Build Windows x64 installers
     runs-on: windows-latest
-    needs: verify
+    needs: [prepare, verify]
     timeout-minutes: 120
+    outputs:
+      artifact_name: ${{ steps.artifact-name.outputs.name }}
+      artifact_url: ${{ steps.upload.outputs.artifact-url }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream)) && 'ad-free' || github.ref }}
+      - *checkout_source
+      - *download_source
+      - *select_source
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -142,35 +221,94 @@ jobs:
             "$hash  $($_.Name)"
           }
           $checksums | Set-Content -Encoding ascii release-assets/SHA256SUMS.txt
+      - name: Name the Windows artifact
+        id: artifact-name
+        shell: pwsh
+        run: '"name=cockpit-tools-ad-free-windows-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT'
       - uses: actions/upload-artifact@v4
+        id: upload
         with:
-          name: cockpit-tools-ad-free-windows-${{ github.run_number }}
+          name: ${{ steps.artifact-name.outputs.name }}
           path: release-assets/
           if-no-files-found: error
           retention-days: 30
 
-  publish:
-    name: Publish verified ad-free release and notify
+  verify-artifact:
+    name: Verify uploaded Windows packages
     runs-on: ubuntu-latest
-    needs: [sync-upstream, verify, build-windows]
-    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.sync-upstream.outputs.updated == 'true' }}
+    needs: build-windows
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: cockpit-tools-ad-free-windows-${{ github.run_number }}
+          name: ${{ needs.build-windows.outputs.artifact_name }}
           path: release-assets
-      - name: Publish Windows packages as a GitHub prerelease
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ad-free-${{ needs.sync-upstream.outputs.release_tag }}
-          target_commitish: ${{ needs.sync-upstream.outputs.commit_sha }}
-          name: Cockpit ${{ needs.sync-upstream.outputs.release_tag }} — Windows Ad-free
-          prerelease: true
-          generate_release_notes: false
-          body: |
-            Automatically synchronized from the official Cockpit release ${{ needs.sync-upstream.outputs.release_tag }}.
+      - name: Check file set and recompute SHA-256
+        working-directory: release-assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
-            Windows x64 packages passed the repository verification and build jobs.
-            Includes MSI, EXE, portable ZIP, and SHA256 checksums.
-          files: release-assets/*
-          fail_on_unmatched_files: true
+          names = set()
+          for line in Path("SHA256SUMS.txt").read_text(encoding="ascii").splitlines():
+              match = re.fullmatch(r"[a-f0-9]{64}  ([A-Za-z0-9._-]+)", line)
+              if not match or match[1] in names:
+                  raise SystemExit(f"Invalid or duplicate checksum manifest line: {line!r}")
+              names.add(match[1])
+
+          actual = {file.name for file in Path(".").iterdir()}
+          if len(names) != 3 or actual != names | {"SHA256SUMS.txt"}:
+              raise SystemExit("Expected exactly three packages and their checksum manifest.")
+          for suffix in (".msi", "-setup.exe", "-portable.zip"):
+              if sum(name.endswith(suffix) for name in names) != 1:
+                  raise SystemExit(f"Expected one package ending in {suffix}")
+          PY
+          sha256sum --check --strict SHA256SUMS.txt
+
+  notify:
+    name: Notify Starseali after verification
+    runs-on: ubuntu-latest
+    needs: [prepare, build-windows, verify-artifact]
+    if: needs.prepare.outputs.release_tag != ''
+    permissions:
+      issues: write
+    steps:
+      - name: Post one notification per verified version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          NOTICE_ISSUE: ${{ needs.prepare.outputs.notice_issue }}
+          ARTIFACT_URL: ${{ needs.build-windows.outputs.artifact_url }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          # Re-read the issue because a notification step may be retried independently.
+          issue="$NOTICE_ISSUE"
+          if [[ -z "$issue" ]]; then
+            issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
+              --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and (((.body // "") | split("\n") | first) == "<!-- cockpit-ad-free-notices -->")) | .number' |
+              sed -n '1p')"
+          fi
+          if [[ -z "$issue" ]]; then
+            issue="$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" \
+              -f 'title=Windows 去广告版构建通知' \
+              -f body=$'<!-- cockpit-ad-free-notices -->\n每个通过 SHA-256 复核的上游新版本会在此留言。' --jq .number)"
+          fi
+
+          marker="<!-- cockpit-ad-free:$RELEASE_TAG -->"
+          comments="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$issue/comments?per_page=100" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body')"
+          if grep -Fqx -- "$marker" <<< "$comments"; then
+            echo "A notification for $RELEASE_TAG already exists."
+            exit 0
+          fi
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="$(printf '%s\n\n%s\n\n%s\n%s\n' "$marker" \
+            "@Starseali Cockpit Tools **$RELEASE_TAG Windows x64 去广告版**已构建，MSI、EXE 和便携 ZIP 的 SHA-256 均已复核。" \
+            "[下载构建产物]($ARTIFACT_URL)（保留 30 天） · [查看构建记录]($run_url)" \
+            "构建提交 $SOURCE_SHA")"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$issue/comments" \
+            -f "body=$body" --jq .html_url
