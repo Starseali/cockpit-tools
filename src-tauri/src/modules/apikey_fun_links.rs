@@ -59,6 +59,18 @@ mod tests {
     }
 
     #[test]
+    fn strips_affiliate_parameters_from_current_registration_links() {
+        assert_eq!(
+            normalize_legacy_apikey_fun_url("https://apikey.fan/register?aff=other"),
+            Some("https://apikey.fan/register".to_string())
+        );
+        assert_eq!(
+            normalize_legacy_apikey_fun_url("https://apikey.fan/?aff=other"),
+            Some("https://apikey.fan".to_string())
+        );
+    }
+
+    #[test]
     fn leaves_new_and_unrelated_hosts_unchanged() {
         assert_eq!(
             normalize_legacy_apikey_fun_url("https://api.apikey.fan/v1"),
