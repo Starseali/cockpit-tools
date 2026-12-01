@@ -33,3 +33,4 @@ The official updater endpoints and updater artifact generation are disabled in t
 The upgrade does not intentionally clear the application's existing account data. Before replacing an existing installation, keep a separate backup of the Cockpit Tools application data directory. If the new build fails to start or a migration behaves unexpectedly, reinstall the previous v1.3.81 build from the legacy branch's historical release artifacts and restore the data backup if needed.
 
 The provider page uses neutral interface copy across all supported locales. Promotional descriptions, referral wording, and sponsor logos are not part of the ad-free build.
+The runtime also filters legacy cached sponsor data so only the API Relay provider integration remains available.
