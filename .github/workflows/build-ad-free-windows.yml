@@ -1,0 +1,85 @@
+name: Ad-free Windows packages
+
+on:
+  push:
+    branches:
+      - ad-free-v1.5.5-port
+      - ad-free
+  pull_request:
+    branches:
+      - ad-free
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ad-free-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify ad-free source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf libwebkit2gtk-4.1-dev
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:release
+      - run: npm run build
+      - run: cargo test --package cockpit-tools --lib -- --test-threads=1
+        working-directory: src-tauri
+
+  build-windows:
+    name: Build Windows x64 installers
+    runs-on: windows-latest
+    needs: verify
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: ./.github/actions/host-build-cache
+        with:
+          target: windows
+      - run: npm ci --no-audit --no-fund
+      - run: npm run sync-version
+      - name: Build Windows x64 installers
+        run: npx tauri build --ci --target x86_64-pc-windows-msvc --bundles msi,nsis
+      - name: Build portable ZIP
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          node scripts/release/build_windows_portable.cjs --version $version --release-dir target/x86_64-pc-windows-msvc/release --output-dir portable-assets
+      - name: Stage MSI and EXE installers
+        run: node scripts/release/stage_release_assets.cjs --platform windows --assets-dir target/x86_64-pc-windows-msvc/release/bundle --output-dir release-assets
+      - name: Add portable package and checksums
+        shell: pwsh
+        run: |
+          Copy-Item portable-assets/* release-assets/
+          $checksums = Get-ChildItem release-assets -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $checksums | Set-Content -Encoding ascii release-assets/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cockpit-tools-ad-free-windows-${{ github.run_number }}
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 30
