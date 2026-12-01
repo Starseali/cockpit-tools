@@ -939,13 +939,11 @@ function MainApp() {
   const fetchSponsorModuleState = useSponsorStore((state) => state.fetchState);
   const sponsorModuleInitialized = useSponsorStore((state) => state.initialized);
   const fetchRemoteConfigState = useRemoteConfigStore((state) => state.fetchState);
-  const sponsorEntryVisible = Boolean(sponsorModuleState.sponsorModule);
-  const [topRightAdVisible, setTopRightAdVisible] = useState(true);
-  const topRightAdVisibleRef = useRef<boolean | null>(null);
-  const visibleTopCenterPromoAds = useMemo(
-    () => topRightAdState.ads.filter((ad) => isTopPromoAdVisibleOnPage(ad, page)),
-    [page, topRightAdState.ads],
-  );
+  // Ad-free build: never expose remote sponsor or promotional placements.
+  const sponsorEntryVisible = false;
+  const [topRightAdVisible, setTopRightAdVisible] = useState(false);
+  const topRightAdVisibleRef = useRef<boolean | null>(false);
+  const visibleTopCenterPromoAds = useMemo(() => [], []);
   const trayRefreshInFlightRef = useRef(false);
   const openPlatformLayoutModal = useCallback(() => {
     setPlatformLayoutRequestedGroupId(null);
