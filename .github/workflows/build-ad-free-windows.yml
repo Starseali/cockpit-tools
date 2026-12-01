@@ -29,13 +29,9 @@ jobs:
   prepare:
     name: Select and prepare build source
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: read
     outputs:
       build: ${{ steps.select.outputs.build }}
       release_tag: ${{ steps.select.outputs.release_tag }}
-      notice_issue: ${{ steps.select.outputs.notice_issue }}
       base_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.base_sha || github.sha }}
       source_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.source_sha || github.sha }}
       bundle_name: ${{ steps.merge.outputs.bundle_name }}
@@ -66,22 +62,16 @@ jobs:
             exit 0
           fi
 
-          issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
-            --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and (((.body // "") | split("\n") | first) == "<!-- cockpit-ad-free-notices -->")) | .number' |
-            sed -n '1p')"
-          if [[ -n "$issue" ]]; then
-            comments="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$issue/comments?per_page=100" \
-              --jq '.[] | select(.user.login == "github-actions[bot]") | .body')"
-            if grep -Fqx -- "<!-- cockpit-ad-free:$latest_tag -->" <<< "$comments"; then
-              echo "A verified build of $latest_tag has already been announced."
-              exit 0
-            fi
+          verified_ref="refs/tags/ad-free-verified-$latest_tag"
+          matching_refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/${verified_ref#refs/}" --jq '.[].ref')"
+          if grep -Fqx -- "$verified_ref" <<< "$matching_refs"; then
+            echo "A verified build of $latest_tag already exists."
+            exit 0
           fi
 
           {
             echo 'build=true'
             echo "release_tag=$latest_tag"
-            echo "notice_issue=$issue"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
@@ -186,7 +176,6 @@ jobs:
     timeout-minutes: 120
     outputs:
       artifact_name: ${{ steps.artifact-name.outputs.name }}
-      artifact_url: ${{ steps.upload.outputs.artifact-url }}
     steps:
       - *checkout_source
       - *download_source
@@ -226,7 +215,6 @@ jobs:
         shell: pwsh
         run: '"name=cockpit-tools-ad-free-windows-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT'
       - uses: actions/upload-artifact@v4
-        id: upload
         with:
           name: ${{ steps.artifact-name.outputs.name }}
           path: release-assets/
@@ -267,48 +255,28 @@ jobs:
           PY
           sha256sum --check --strict SHA256SUMS.txt
 
-  notify:
-    name: Notify Starseali after verification
+  record-verified:
+    name: Record the verified version
     runs-on: ubuntu-latest
-    needs: [prepare, build-windows, verify-artifact]
+    needs: [prepare, verify-artifact]
     if: needs.prepare.outputs.release_tag != ''
     permissions:
-      issues: write
+      contents: write
     steps:
-      - name: Post one notification per verified version
+      - name: Mark this version as verified
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-          NOTICE_ISSUE: ${{ needs.prepare.outputs.notice_issue }}
-          ARTIFACT_URL: ${{ needs.build-windows.outputs.artifact_url }}
-          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
         run: |
           set -euo pipefail
-          # Re-read the issue because a notification step may be retried independently.
-          issue="$NOTICE_ISSUE"
-          if [[ -z "$issue" ]]; then
-            issue="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" \
-              --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and (((.body // "") | split("\n") | first) == "<!-- cockpit-ad-free-notices -->")) | .number' |
-              sed -n '1p')"
-          fi
-          if [[ -z "$issue" ]]; then
-            issue="$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" \
-              -f 'title=Windows 去广告版构建通知' \
-              -f body=$'<!-- cockpit-ad-free-notices -->\n每个通过 SHA-256 复核的上游新版本会在此留言。' --jq .number)"
-          fi
-
-          marker="<!-- cockpit-ad-free:$RELEASE_TAG -->"
-          comments="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$issue/comments?per_page=100" \
-            --jq '.[] | select(.user.login == "github-actions[bot]") | .body')"
-          if grep -Fqx -- "$marker" <<< "$comments"; then
-            echo "A notification for $RELEASE_TAG already exists."
+          # The merged source is local to the runners. Use the workflow commit
+          # for this marker so the reference points to a commit in the repository.
+          verified_ref="refs/tags/ad-free-verified-$RELEASE_TAG"
+          matching_refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/${verified_ref#refs/}" --jq '.[].ref')"
+          if grep -Fqx -- "$verified_ref" <<< "$matching_refs"; then
+            echo "A verified build of $RELEASE_TAG is already recorded."
             exit 0
           fi
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body="$(printf '%s\n\n%s\n\n%s\n%s\n' "$marker" \
-            "@Starseali Cockpit Tools **$RELEASE_TAG Windows x64 去广告版**已构建，MSI、EXE 和便携 ZIP 的 SHA-256 均已复核。" \
-            "[下载构建产物]($ARTIFACT_URL)（保留 30 天） · [查看构建记录]($run_url)" \
-            "构建提交 $SOURCE_SHA")"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$issue/comments" \
-            -f "body=$body" --jq .html_url
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=$verified_ref" -f "sha=$GITHUB_SHA" --jq .ref
