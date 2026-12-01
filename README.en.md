@@ -484,14 +484,6 @@ cockpit-cli api-service remove "service-member-account-id" --json
 
 ---
 
-## Sponsor
-
-If you find this project useful, consider supporting it here: [☕ Donate](docs/DONATE.en.md)
-
-Every bit of support helps sustain open-source development. Thank you!
-
----
-
 ## Acknowledgments
 
 - Antigravity account switching logic references: [Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)
