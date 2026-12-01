@@ -37,3 +37,4 @@ The runtime also filters legacy cached sponsor data so only the API Relay provid
 The Windows workflow pins the `x86_64-pc-windows-msvc` target and reads installers from that target's release directory.
 The regression suite also asserts that the former campaign announcement and affiliate URL are absent while API Relay remains usable.
 Campaign announcements already stored in an older local cache are also suppressed unconditionally, regardless of the campaign dates.
+The obsolete promotional header component has been removed; the API Relay page uses the neutral provider header.
