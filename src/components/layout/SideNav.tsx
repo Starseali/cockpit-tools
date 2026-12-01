@@ -23,7 +23,6 @@ import { useSideNavLayoutStore } from '../../stores/useSideNavLayoutStore';
 import { useGlobalModal } from '../../hooks/useGlobalModal';
 import { getPlatformLabel, renderPlatformIcon } from '../../utils/platformMeta';
 import { useRemoteConfigStore } from '../../stores/useRemoteConfigStore';
-import { useApiKeyFunCampaign } from '../../hooks/useApiKeyFunCampaign';
 import './SideNavCampaign.css';
 
 interface SideNavProps {
@@ -163,7 +162,7 @@ export function SideNav({
   onOpenLogViewer,
 }: SideNavProps) {
   const { t } = useTranslation();
-  const campaignActive = useApiKeyFunCampaign();
+  const campaignActive = false;
   const { showModal } = useGlobalModal();
   const [flyingRockets, setFlyingRockets] = useState<FlyingRocket[]>([]);
   const [showMore, setShowMore] = useState(false);
