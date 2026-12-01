@@ -939,7 +939,7 @@ function MainApp() {
   const sponsorModuleInitialized = useSponsorStore((state) => state.initialized);
   const fetchRemoteConfigState = useRemoteConfigStore((state) => state.fetchState);
   // Ad-free build: never expose remote sponsor or promotional placements.
-  const sponsorEntryVisible = false;
+  const sponsorEntryVisible = Boolean(sponsorModuleState.sponsorModule);
   const [topRightAdVisible, setTopRightAdVisible] = useState(false);
   const topRightAdVisibleRef = useRef<boolean | null>(false);
   const visibleTopCenterPromoAds = useMemo(() => [], []);
