@@ -34,3 +34,4 @@ The upgrade does not intentionally clear the application's existing account data
 
 The provider page uses neutral interface copy across all supported locales. Promotional descriptions, referral wording, and sponsor logos are not part of the ad-free build.
 The runtime also filters legacy cached sponsor data so only the API Relay provider integration remains available.
+The Windows workflow pins the `x86_64-pc-windows-msvc` target and reads installers from that target's release directory.
