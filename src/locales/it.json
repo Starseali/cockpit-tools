@@ -8925,8 +8925,8 @@
   "apiKeyFun": {
     "eyebrow": "Intermediario",
     "title": "Relay APIKEY.FUN",
-    "description": "Il relay partner ufficiale di Cockpit offre accesso API stabile, aperto e conveniente ai grandi modelli. Supporta modelli principali come Claude, ChatGPT, Grok, Gemini, Zhipu GLM, Kimi e DeepSeek ed è adatto a una configurazione unificata in Codex, Gemini CLI, Claude Code e altri strumenti di sviluppo. Registrandoti tramite il link esclusivo Cockpit, puoi ottenere uno sconto permanente fino al 5% sulle ricariche.",
-    "register": "Link esclusivo",
+    "description": "Gestisci le chiavi API, controlla l'utilizzo e configura i client supportati per usare questo relay.",
+    "register": "Registrazione del provider",
     "docs": "Doc ufficiali",
     "viewNow": "Vedi ora",
     "queryTitle": "Quota chiave",
