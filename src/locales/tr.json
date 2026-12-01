@@ -8925,8 +8925,8 @@
   "apiKeyFun": {
     "eyebrow": "Ara geçiş",
     "title": "APIKEY.FUN relay",
-    "description": "Cockpit resmi iş ortağı ara geçiş hizmeti, büyük model API erişimi için kararlı, açık ve yüksek fiyat-performanslı bir çözüm sunar. Claude, ChatGPT, Grok, Gemini, Zhipu GLM, Kimi, DeepSeek gibi ana akım modelleri destekler; Codex, Gemini CLI, Claude Code ve diğer geliştirici araçlarında tek tip yapılandırma için uygundur. Cockpit özel bağlantısıyla kaydolarak yüklemelerde kalıcı olarak %5’e varan indirim alabilirsiniz.",
-    "register": "Özel kayıt linki",
+    "description": "API anahtarlarını yönetin, kullanımı kontrol edin ve desteklenen istemcileri bu aktarım hizmetine bağlayın.",
+    "register": "Sağlayıcı kaydı",
     "docs": "Resmi doküman",
     "viewNow": "Hemen bak",
     "queryTitle": "Anahtar kotası",
