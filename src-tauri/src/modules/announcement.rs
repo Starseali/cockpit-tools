@@ -941,11 +941,16 @@ fn filter_sponsor_module(
     }
 
     module = apply_localized_sponsor_module(&module, locale);
+    // Keep only the provider integration required by API Relay. Strip all
+    // campaign presentation metadata even when loading an older cached feed.
+    module.title.clear();
+    module.subtitle.clear();
+    module.locales = None;
     module.sponsors = module
         .sponsors
         .into_iter()
         .filter(|sponsor| {
-            !sponsor.id.trim().is_empty()
+            sponsor.id.eq_ignore_ascii_case("apikey-fun")
                 && !sponsor.name.trim().is_empty()
                 && is_visible_for_current_context(
                     &sponsor.target_versions,
