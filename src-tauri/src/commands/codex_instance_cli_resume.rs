@@ -539,8 +539,9 @@ mod tests {
         let other_home = sandbox.path().join("other profile");
         std::fs::create_dir(&home).unwrap();
         std::fs::create_dir(&other_home).unwrap();
-        let executable = sandbox.path().join("custom-codex-runtime");
-        std::fs::copy("/bin/sleep", &executable).unwrap();
+        // Use the real executable path: /bin/sleep may resolve through a
+        // symlink to /usr/bin/sleep, which is exactly what sysinfo reports.
+        let executable = PathBuf::from("/bin/sleep");
         let start = |profile: &Path| {
             FixtureProcess(
                 std::process::Command::new(&executable)
