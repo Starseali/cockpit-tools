@@ -1,0 +1,72 @@
+name: Ad-free Windows packages
+
+on:
+  push:
+    branches:
+      - ad-free-v1.5.5-port
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ad-free-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify ad-free source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: cargo test --package cockpit-tools --lib
+        working-directory: src-tauri
+
+  build-windows:
+    name: Build Windows x64 installers
+    runs-on: windows-latest
+    needs: verify
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm install --no-audit --no-fund
+      - run: npm run sync-version
+      - name: Build Windows x64 installers
+        env:
+          COCKPIT_AD_FREE_BUILD: "1"
+        run: npx tauri build --ci
+      - name: Build portable ZIP
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          node scripts/release/build_windows_portable.cjs --version $version --release-dir target/release --output-dir portable-assets
+      - name: Stage MSI and EXE installers
+        run: node scripts/release/stage_release_assets.cjs --platform windows --assets-dir target/release/bundle --output-dir release-assets
+      - name: Add portable package and checksums
+        shell: pwsh
+        run: |
+          Copy-Item portable-assets/* release-assets/
+          $checksums = Get-ChildItem release-assets -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $checksums | Set-Content -Encoding ascii release-assets/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cockpit-tools-ad-free-windows-${{ github.run_number }}
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 30
