@@ -682,6 +682,26 @@ fn filter_announcements(
     let mut filtered: Vec<Announcement> = raw
         .into_iter()
         .filter_map(|announcement| {
+            let announcement_id = announcement.id.trim().to_ascii_lowercase();
+            let announcement_type = announcement.announcement_type.trim().to_ascii_lowercase();
+            let action_target = announcement
+                .action
+                .as_ref()
+                .map(|action| action.target.trim().to_ascii_lowercase())
+                .unwrap_or_default();
+            let is_promotion = announcement_id.starts_with("apikey-fan-")
+                || announcement_id.starts_with("sponsor-")
+                || announcement_id.starts_with("top-right-ad-")
+                || matches!(
+                    announcement_type.as_str(),
+                    "promotion" | "promotional" | "sponsor" | "advertisement" | "ad" | "campaign"
+                )
+                || action_target.contains("apikey.fan")
+                || action_target.contains("aff=");
+            if is_promotion {
+                return None;
+            }
+
             let target_versions = if announcement.target_versions.trim().is_empty() {
                 "*"
             } else {
@@ -935,7 +955,21 @@ fn filter_sponsor_module(
                     locale,
                 )
         })
-        .map(|sponsor| apply_localized_sponsor(&sponsor, locale))
+        .map(|sponsor| {
+            let mut sponsor = apply_localized_sponsor(&sponsor, locale);
+            let is_api_key_fun = sponsor.id.eq_ignore_ascii_case("apikey-fun");
+            sponsor.logo_url = None;
+            sponsor.url = is_api_key_fun.then(|| "https://apikey.fan".to_string());
+            sponsor.badge = None;
+            sponsor.description.clear();
+            sponsor.locales = None;
+            if let Some(integration) = &mut sponsor.integration {
+                integration.website = is_api_key_fun.then(|| "https://apikey.fan".to_string());
+                integration.api_key_url =
+                    is_api_key_fun.then(|| "https://apikey.fan/register".to_string());
+            }
+            sponsor
+        })
         .collect();
 
     module.sponsors.sort_by(|a, b| {
@@ -970,10 +1004,33 @@ async fn fetch_remote_announcements() -> Result<AnnouncementResponse, String> {
         return Err(format!("远端公告接口返回异常状态: {}", response.status()));
     }
 
-    response
+    let mut payload: AnnouncementResponse = response
         .json()
         .await
-        .map_err(|e| format!("解析远端公告失败: {}", e))
+        .map_err(|e| format!("解析远端公告失败: {}", e))?;
+    // Retain software notices and API Relay routing, but never cache promotional payloads.
+    payload.top_right_ad = None;
+    payload.top_right_ads_enabled = false;
+    payload.top_right_ads.clear();
+    if let Some(module) = payload.sponsor_module.as_mut() {
+        module.title.clear();
+        module.subtitle.clear();
+        module.locales = None;
+        for sponsor in &mut module.sponsors {
+            let is_api_key_fun = sponsor.id.eq_ignore_ascii_case("apikey-fun");
+            sponsor.logo_url = None;
+            sponsor.url = is_api_key_fun.then(|| "https://apikey.fan".to_string());
+            sponsor.badge = None;
+            sponsor.description.clear();
+            sponsor.locales = None;
+            if let Some(integration) = &mut sponsor.integration {
+                integration.website = is_api_key_fun.then(|| "https://apikey.fan".to_string());
+                integration.api_key_url =
+                    is_api_key_fun.then(|| "https://apikey.fan/register".to_string());
+            }
+        }
+    }
+    Ok(payload)
 }
 
 fn should_force_refresh_for_version(payload: &AnnouncementResponse, current_version: &str) -> bool {
@@ -1124,29 +1181,11 @@ pub async fn get_announcement_state() -> Result<AnnouncementState, String> {
 }
 
 pub async fn get_top_right_ad_state() -> Result<TopRightAdState, String> {
-    let current_version = env!("CARGO_PKG_VERSION");
-    let locale = config::get_user_config().language.to_lowercase();
-    let raw_payload = load_announcements_raw().await?;
-    if !raw_payload.top_right_ads_enabled {
-        return Ok(TopRightAdState {
-            ad: None,
-            ads: Vec::new(),
-        });
-    }
-
-    let ad = filter_top_right_ad(
-        raw_payload.top_right_ad,
-        current_version,
-        &locale,
-        raw_payload.api_relay_enabled,
-    );
-    let ads = filter_top_right_ads(
-        raw_payload.top_right_ads,
-        current_version,
-        &locale,
-        raw_payload.api_relay_enabled,
-    );
-    Ok(TopRightAdState { ad, ads })
+    // Retain the command for compatibility with older frontends, but never serve ads.
+    Ok(TopRightAdState {
+        ad: None,
+        ads: Vec::new(),
+    })
 }
 
 pub async fn get_sponsor_module_state() -> Result<SponsorModuleState, String> {
