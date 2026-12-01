@@ -8925,8 +8925,8 @@
   "apiKeyFun": {
     "eyebrow": "中轉站",
     "title": "APIKEY.FUN 中轉站",
-    "description": "Cockpit 官方合作中轉站，為使用者提供穩定、開放、高性價比的大模型 API 接入服務。支援 Claude、ChatGPT、Grok、Gemini、智譜 GLM、Kimi、DeepSeek 等主流模型，適合在 Codex、Gemini CLI、Claude Code 及其他開發工具中統一設定使用。透過 Cockpit 專屬連結註冊，可享最高儲值永久 95 折優惠。",
-    "register": "專屬註冊連結",
+    "description": "在此管理 API Key、查詢用量，並將中轉站設定寫入支援的用戶端。",
+    "register": "服務商註冊頁面",
     "docs": "官方文件",
     "viewNow": "立即查看",
     "queryTitle": "金鑰額度查詢",
