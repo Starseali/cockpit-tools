@@ -52,17 +52,22 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
-      - run: npm install --no-audit --no-fund
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: ./.github/actions/host-build-cache
+        with:
+          target: windows
+      - run: npm ci --no-audit --no-fund
       - run: npm run sync-version
       - name: Build Windows x64 installers
-        run: npx tauri build --ci
+        run: npx tauri build --ci --target x86_64-pc-windows-msvc --bundles msi,nsis
       - name: Build portable ZIP
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
-          node scripts/release/build_windows_portable.cjs --version $version --release-dir target/release --output-dir portable-assets
+          node scripts/release/build_windows_portable.cjs --version $version --release-dir target/x86_64-pc-windows-msvc/release --output-dir portable-assets
       - name: Stage MSI and EXE installers
-        run: node scripts/release/stage_release_assets.cjs --platform windows --assets-dir target/release/bundle --output-dir release-assets
+        run: node scripts/release/stage_release_assets.cjs --platform windows --assets-dir target/x86_64-pc-windows-msvc/release/bundle --output-dir release-assets
       - name: Add portable package and checksums
         shell: pwsh
         run: |
