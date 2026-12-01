@@ -1,4 +1,5 @@
 name: Ad-free Windows packages
+# Registered on the default branch; only ad-free branches trigger package validation.
 
 on:
   push:
