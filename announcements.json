@@ -7,6 +7,48 @@
   "apiRelayEnabled": true,
   "topRightAdsEnabled": false,
   "topRightAds": [],
-  "sponsorModule": null,
+  "sponsorModule": {
+    "enabled": true,
+    "entryVisible": true,
+    "title": "",
+    "subtitle": "",
+    "targetVersions": ">=0.25.2",
+    "targetLanguages": [
+      "*"
+    ],
+    "createdAt": "2026-06-05T00:00:00Z",
+    "expiresAt": null,
+    "sponsors": [
+      {
+        "id": "apikey-fun",
+        "name": "APIKEY.FUN",
+        "priority": 100,
+        "integration": {
+          "enabled": true,
+          "type": "sub2api",
+          "baseUrl": "https://api.apikey.fan/v1",
+          "baseUrlAliases": [
+            "https://api.apikey.fun/v1",
+            "https://api.apikey.fun",
+            "https://slb.apikey.fun"
+          ],
+          "wireApi": "responses",
+          "quickConfigure": true,
+          "dashboardCard": true,
+          "models": [],
+          "supportsVision": false,
+          "website": "https://apikey.fan",
+          "apiKeyUrl": "https://apikey.fan/register"
+        },
+        "targetVersions": ">=0.25.2",
+        "targetLanguages": [
+          "*"
+        ],
+        "createdAt": "2026-06-05T00:00:00Z",
+        "expiresAt": null,
+        "url": "https://apikey.fan"
+      }
+    ]
+  },
   "announcements": []
 }
