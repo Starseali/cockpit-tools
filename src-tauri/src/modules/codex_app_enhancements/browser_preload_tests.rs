@@ -409,9 +409,11 @@ async fn verified_configuration_change_replaces_script_and_detached_session_is_n
     mock.event
         .send(json!({"method":"Target.detachedFromTarget","params":{"sessionId":"page"}}))
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    // Let the mock CDP transport deliver and process the detach event before
+    // publishing another configuration revision.
+    tokio::time::sleep(Duration::from_millis(150)).await;
     source.send(Some("verified-three".into())).unwrap();
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
     assert_eq!(
         mock.commands
             .lock()
