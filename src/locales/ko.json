@@ -8925,8 +8925,8 @@
   "apiKeyFun": {
     "eyebrow": "중계 서비스",
     "title": "APIKEY.FUN 릴레이",
-    "description": "Cockpit 공식 파트너 중계 서비스로, 안정적이고 개방적이며 비용 효율적인 대형 모델 API 접속을 제공합니다. Claude, ChatGPT, Grok, Gemini, Zhipu GLM, Kimi, DeepSeek 등 주요 모델을 지원하며 Codex, Gemini CLI, Claude Code 및 기타 개발 도구에서 통합 구성하기에 적합합니다. Cockpit 전용 링크로 가입하면 충전 금액에 대해 영구적으로 최대 5% 할인을 받을 수 있습니다.",
-    "register": "전용 가입 링크",
+    "description": "API 키를 관리하고 사용량을 확인하며 지원되는 클라이언트의 릴레이 연결을 설정할 수 있습니다.",
+    "register": "제공업체 등록 페이지",
     "docs": "공식 문서",
     "viewNow": "바로 보기",
     "queryTitle": "키 잔액 조회",
