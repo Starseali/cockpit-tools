@@ -33,7 +33,7 @@ import {
 } from '../utils/apiKeyFunPrefill';
 import { isApiKeyFunGeminiModel, resolveApiKeyFunGrokModel } from '../utils/apikeyFunClientConfigs';
 import { ApiKeyFunKeyConfigModal } from '../components/apiKeyFun/ApiKeyFunKeyConfigModal';
-import { ApiKeyFunPromotionHeader } from '../components/apiKeyFun/ApiKeyFunPromotionHeader';
+import { ApiKeyFunHeader } from '../components/apiKeyFun/ApiKeyFunHeader';
 import { ModalErrorMessage, useModalErrorState } from '../components/ModalErrorMessage';
 import { useSponsorStore } from '../stores/useSponsorStore';
 import {
@@ -594,7 +594,7 @@ export function ApiKeyFunPage() {
 
   return (
     <div className="apikey-fun-page">
-      <ApiKeyFunPromotionHeader onOpen={openExternal} />
+      <ApiKeyFunHeader />
 
       <div className="apikey-fun-dashboard-grid">
         <main className="apikey-fun-main-col">
