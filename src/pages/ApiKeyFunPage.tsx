@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import { useTranslation } from 'react-i18next';
 import {
   BookmarkPlus,
@@ -285,16 +284,6 @@ export function ApiKeyFunPage() {
     const timer = window.setTimeout(() => setSaveFlash(false), 1500);
     return () => window.clearTimeout(timer);
   }, [saveFlash]);
-
-  const openExternal = useCallback((url: string) => {
-    try {
-      void openUrl(url).catch(() => {
-        window.location.href = url;
-      });
-    } catch {
-      window.location.href = url;
-    }
-  }, []);
 
   // 自动额度查询
   useEffect(() => {
