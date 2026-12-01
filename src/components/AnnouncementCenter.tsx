@@ -97,7 +97,36 @@ function AnnouncementSurface({
   const { t } = useTranslation();
   const rawAnnouncementState = useAnnouncementStore((state) => state.state);
   // Ad-free build: campaign announcements are not surfaced.
-  const announcementState = rawAnnouncementState;
+  const announcementState = useMemo(() => {
+    const isPromotion = (item: Announcement | null | undefined): boolean => {
+      if (!item) return false;
+      const id = item.id.trim().toLowerCase();
+      const type = String(item.type).trim().toLowerCase();
+      const target = item.action?.target?.trim().toLowerCase() ?? '';
+      return (
+        id.startsWith('apikey-fan-')
+        || id.startsWith('sponsor-')
+        || id.startsWith('top-right-ad-')
+        || ['promotion', 'promotional', 'sponsor', 'advertisement', 'ad', 'campaign'].includes(type)
+        || target.includes('apikey.fan')
+        || target.includes('aff=')
+      );
+    };
+    const hiddenIds = new Set([
+      ...rawAnnouncementState.announcements.filter(isPromotion).map((item) => item.id),
+      ...(isPromotion(rawAnnouncementState.popupAnnouncement) && rawAnnouncementState.popupAnnouncement
+        ? [rawAnnouncementState.popupAnnouncement.id]
+        : []),
+    ]);
+    return {
+      ...rawAnnouncementState,
+      announcements: rawAnnouncementState.announcements.filter((item) => !isPromotion(item)),
+      unreadIds: rawAnnouncementState.unreadIds.filter((id) => !hiddenIds.has(id)),
+      popupAnnouncement: isPromotion(rawAnnouncementState.popupAnnouncement)
+        ? null
+        : rawAnnouncementState.popupAnnouncement,
+    };
+  }, [rawAnnouncementState]);
   const loading = useAnnouncementStore((state) => state.loading);
   const fetchState = useAnnouncementStore((state) => state.fetchState);
   const markAsRead = useAnnouncementStore((state) => state.markAsRead);
