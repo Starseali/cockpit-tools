@@ -104,17 +104,18 @@ html[data-theme="dark"] .apikey-fun-page {
   flex: 1;
 }
 
-.apikey-fun-brand-logo {
+.apikey-fun-brand-icon {
   width: 56px;
   height: 56px;
-  padding: 8px;
+  padding: 12px;
+  flex: 0 0 auto;
   border-radius: var(--ak-radius-md);
-  background: #ffffff;
-  box-shadow: 0 12px 32px rgba(37, 99, 235, 0.35);
-  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  color: var(--ak-text-secondary);
+  background: rgba(128, 128, 128, 0.12);
+  transition: transform 0.2s ease;
 }
 
-.apikey-fun-header-brand:hover .apikey-fun-brand-logo {
+.apikey-fun-header-brand:hover .apikey-fun-brand-icon {
   transform: scale(1.08) rotate(4deg);
 }
 
@@ -1154,7 +1155,7 @@ html[data-theme="dark"] .apikey-fun-model-empty {
     flex-direction: column;
     gap: 12px;
   }
-  .apikey-fun-brand-logo {
+  .apikey-fun-brand-icon {
     width: 48px;
     height: 48px;
   }
@@ -1174,7 +1175,7 @@ html[data-theme="dark"] .apikey-fun-model-empty {
 
 @media (prefers-reduced-motion: reduce) {
   .apikey-fun-page,
-  .apikey-fun-brand-logo,
+  .apikey-fun-brand-icon,
   .apikey-fun-register-btn,
   .apikey-fun-secret-input,
   .apikey-fun-key-item,
