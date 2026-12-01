@@ -54,8 +54,6 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run sync-version
       - name: Build Windows x64 installers
-        env:
-          COCKPIT_AD_FREE_BUILD: "1"
         run: npx tauri build --ci
       - name: Build portable ZIP
         shell: pwsh
