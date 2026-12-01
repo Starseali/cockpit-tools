@@ -8925,8 +8925,8 @@
   "apiKeyFun": {
     "eyebrow": "Perantara",
     "title": "Relay APIKEY.FUN",
-    "description": "Relay mitra resmi Cockpit menyediakan akses API model besar yang stabil, terbuka, dan hemat biaya. Layanan ini mendukung model utama seperti Claude, ChatGPT, Grok, Gemini, Zhipu GLM, Kimi, dan DeepSeek, serta cocok untuk konfigurasi terpadu di Codex, Gemini CLI, Claude Code, dan alat pengembang lainnya. Dengan mendaftar melalui tautan eksklusif Cockpit, Anda bisa mendapatkan diskon isi ulang permanen hingga 5%.",
-    "register": "Tautan eksklusif",
+    "description": "Kelola API key, periksa penggunaan, dan atur klien yang didukung untuk menggunakan relay ini.",
+    "register": "Pendaftaran penyedia",
     "docs": "Dokumen resmi",
     "viewNow": "Lihat sekarang",
     "queryTitle": "Kuota kunci",
