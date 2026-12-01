@@ -20,8 +20,8 @@ export function getApiKeyFunCampaignRefreshDelay(now = Date.now()): number {
   return Math.min(60_000, nextBoundary - now);
 }
 
-export function filterApiKeyFunCampaignAnnouncement(state: AnnouncementState, active: boolean): AnnouncementState {
-  if (active) return state;
+export function filterApiKeyFunCampaignAnnouncement(state: AnnouncementState, _active: boolean): AnnouncementState {
+  // Ad-free builds must also suppress campaign notices left in an older local cache.
   return {
     announcements: state.announcements.filter((item) => item.id !== APIKEY_FUN_CAMPAIGN.id),
     unreadIds: state.unreadIds.filter((id) => id !== APIKEY_FUN_CAMPAIGN.id),
