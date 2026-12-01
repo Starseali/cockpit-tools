@@ -3798,7 +3798,12 @@ mod tests {
                 .unwrap_or(0)
         ));
         let _ = fs::remove_dir_all(&root);
-        let nvm_bin = root.join(".nvm/versions/node/v20.19.2/bin");
+        // CI runners may already define NVM_DIR. The resolver correctly
+        // honors that override, so place this fixture under the effective root.
+        let nvm_root = std::env::var_os("NVM_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| root.join(".nvm"));
+        let nvm_bin = nvm_root.join("versions/node/v20.19.2/bin");
         fs::create_dir_all(&nvm_bin).expect("create nvm bin");
         fs::write(nvm_bin.join("codex"), "#!/bin/sh\n").expect("write codex");
         fs::write(nvm_bin.join("node"), "#!/bin/sh\n").expect("write node");
