@@ -8925,8 +8925,8 @@
   "apiKeyFun": {
     "eyebrow": "中継サービス",
     "title": "APIKEY.FUN リレー",
-    "description": "Cockpit 公式パートナーの中継サービスで、安定したオープンで高コストパフォーマンスな大規模モデル API 接続を提供します。Claude、ChatGPT、Grok、Gemini、Zhipu GLM、Kimi、DeepSeek などの主要モデルに対応し、Codex、Gemini CLI、Claude Code などの開発ツールで統一して設定できます。Cockpit 専用リンクから登録すると、チャージが永久に最大 5% 割引になります。",
-    "register": "専用登録リンク",
+    "description": "APIキーの管理、使用量の確認、対応クライアントでのリレー接続設定を行えます。",
+    "register": "プロバイダー登録ページ",
     "docs": "公式ドキュメント",
     "viewNow": "今すぐ見る",
     "queryTitle": "キー残高確認",
