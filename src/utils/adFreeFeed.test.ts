@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import type { Announcement, AnnouncementState } from '../types/announcement';
+import { APIKEY_FUN_CAMPAIGN, filterApiKeyFunCampaignAnnouncement } from './apiKeyFunCampaign.ts';
 import { APIKEY_FUN_REGISTER_URL, normalizeApiKeyFunOfficialUrl } from './apikeyFunLinks.ts';
 
 test('the fork announcement feed contains no advertising payload', () => {
@@ -24,6 +26,42 @@ test('the fork announcement feed contains no advertising payload', () => {
   assert.equal(apiKeyFun.integration.apiKeyUrl, 'https://apikey.fan/register');
 });
 
-test('the API key manager keeps its official URL normalization behavior', () => {
-  assert.equal(normalizeApiKeyFunOfficialUrl('https://apikey.fan/register'), APIKEY_FUN_REGISTER_URL);
+test('registration links retain the official destination without referral parameters', () => {
+  assert.equal(APIKEY_FUN_REGISTER_URL, 'https://apikey.fan/register');
+  for (const link of [
+    'https://apikey.fan/register',
+    'https://apikey.fan/register?aff=COCKPIT',
+    'https://apikey.fun/register?aff=cockpit',
+  ]) {
+    assert.equal(normalizeApiKeyFunOfficialUrl(link), APIKEY_FUN_REGISTER_URL);
+  }
+});
+
+test('cached promotions disappear while ordinary announcements remain', () => {
+  const notice: Announcement = {
+    id: 'release-note',
+    type: 'info',
+    priority: 0,
+    title: 'Release note',
+    summary: '',
+    content: '',
+    targetVersions: '*',
+    popup: true,
+    createdAt: '2026-12-04T00:00:00Z',
+  };
+  const promotion = { ...notice, id: APIKEY_FUN_CAMPAIGN.id };
+  const state: AnnouncementState = {
+    announcements: [promotion, notice],
+    unreadIds: [promotion.id, notice.id],
+    popupAnnouncement: promotion,
+  };
+
+  for (const active of [true, false]) {
+    assert.deepEqual(filterApiKeyFunCampaignAnnouncement(state, active), {
+      announcements: [notice],
+      unreadIds: [notice.id],
+      popupAnnouncement: null,
+    });
+    assert.equal(filterApiKeyFunCampaignAnnouncement({ ...state, popupAnnouncement: notice }, active).popupAnnouncement, notice);
+  }
 });
