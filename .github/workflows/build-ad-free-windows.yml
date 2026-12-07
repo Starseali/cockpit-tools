@@ -50,7 +50,18 @@ jobs:
             exit 0
           fi
 
-          latest_tag="$(curl -fsSL --retry 3 https://api.github.com/repos/jlcodes99/cockpit-tools/releases/latest | jq -r .tag_name)"
+          if ! latest_tag="$(curl -fsSL --retry 2 --retry-max-time 25 --connect-timeout 5 --max-time 12 \
+            https://api.github.com/repos/jlcodes99/cockpit-tools/releases/latest | jq -er '.tag_name')"; then
+            echo 'Release API lookup failed. Checking the official latest release page.'
+            release_prefix='https://github.com/jlcodes99/cockpit-tools/releases/tag/'
+            release_url="$(curl -fsSLI --proto '=https' --proto-redir '=https' --retry 2 --retry-max-time 25 --connect-timeout 5 --max-time 12 \
+              --output /dev/null --write-out '%{url_effective}' https://github.com/jlcodes99/cockpit-tools/releases/latest)"
+            if [[ "$release_url" != "$release_prefix"* ]]; then
+              echo '::error::The official latest release page did not resolve to a Cockpit release tag.'
+              exit 1
+            fi
+            latest_tag="${release_url#"$release_prefix"}"
+          fi
           if [[ ! "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Unexpected official release tag: $latest_tag"
             exit 1
