@@ -133,12 +133,11 @@ async fn missing_store_preserves_legacy_then_clear_tombstone_prevents_resurrecti
         LaunchProxy::Follow
     );
     assert!(!get(account.id.clone()).await.unwrap().legacy_bound);
-    assert!(
-        super::super::codex_proxy_runtime::load(&route_id(&account.id))
-            .await
-            .unwrap()
-            .egress_proxy_disabled
-    );
+    let route = super::super::codex_proxy_runtime::load(&route_id(&account.id))
+        .await
+        .unwrap();
+    assert!(route.egress_proxy_url.is_none());
+    assert!(!route.egress_proxy_disabled);
 }
 
 #[tokio::test]
