@@ -41,6 +41,7 @@ import { isPageAvailable, type Page } from './types/navigation';
 import { useAutoRefresh } from './hooks/useAutoRefresh';
 import { listenForCodebuddyRateLimitQueries } from './utils/workbuddyLogLimits';
 import { useCodexQuotaSync } from './hooks/useCodexQuotaSync';
+import { useCodebuddyCnAccountSync } from './hooks/useCodebuddyCnAccountSync';
 import { useEasterEggTrigger } from './hooks/useEasterEggTrigger';
 import { useGlobalModal } from './hooks/useGlobalModal';
 import { changeLanguage, getCurrentLanguage, normalizeLanguage, syncLanguage } from './i18n';
@@ -190,6 +191,9 @@ const ZcodeAccountsPage = lazy(() =>
 const T3codeAccountsPage = lazy(() =>
   import('./pages/T3codeAccountsPage').then((module) => ({ default: module.T3codeAccountsPage })),
 );
+const OrcaAccountsPage = lazy(() =>
+  import('./pages/OrcaAccountsPage').then((module) => ({ default: module.OrcaAccountsPage })),
+);
 const TraeAccountsPage = lazy(() =>
   import('./pages/TraeAccountsPage').then((module) => ({ default: module.TraeAccountsPage })),
 );
@@ -270,6 +274,7 @@ const RENDERABLE_PAGE_VALUES: readonly Page[] = [
   'qoder-cn',
   'zcode',
   't3code',
+  'orca',
   'trae',
   'trae-solo',
   'trae-cn',
@@ -346,6 +351,7 @@ interface GeneralConfig extends GeneralConfigTheme, GeneralConfigLanguage {
   workbuddy_ai_app_path: string;
   zcode_app_path: string;
   t3code_app_path: string;
+  orca_app_path: string;
   minimax_code_auto_refresh_minutes: number;
   minimax_code_region: string;
   minimax_code_quota_alert_enabled: boolean;
@@ -992,6 +998,7 @@ function MainApp() {
   // 启用自动刷新 hook
   useAutoRefresh();
   useCodexQuotaSync();
+  useCodebuddyCnAccountSync();
   useEffect(listenForCodebuddyRateLimitQueries, []);
 
   // 初始化唤醒通知监听器
@@ -2565,6 +2572,13 @@ function MainApp() {
       if (!nextLanguage || nextLanguage === getCurrentLanguage()) {
         return;
       }
+      const request = new CustomEvent('general-language-sync-requested', {
+        cancelable: true,
+        detail: { language: nextLanguage },
+      });
+      if (!window.dispatchEvent(request)) {
+        return;
+      }
       void changeLanguage(nextLanguage);
       window.dispatchEvent(new CustomEvent('general-language-updated', { detail: { language: nextLanguage } }));
     }).then((fn) => { unlisten = fn; });
@@ -3770,6 +3784,9 @@ function MainApp() {
           </VisibleBootPage>
           <VisibleBootPage when={page === 't3code'}>
             <T3codeAccountsPage onNavigate={setPage} />
+          </VisibleBootPage>
+          <VisibleBootPage when={page === 'orca'}>
+            <OrcaAccountsPage onNavigate={setPage} />
           </VisibleBootPage>
           <VisibleBootPage when={page === 'trae'}>
             <TraeAccountsPage platformId="trae" />
