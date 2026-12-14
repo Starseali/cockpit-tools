@@ -153,23 +153,8 @@ jobs:
           source = source.replace("import './SideNavCampaign.css';\n", "")
           source = source.replace("  const campaignActive = useApiKeyFunCampaign();\n", "")
           source = re.sub(
-              r"(?m)^\s*title=\{entry\.kind === 'api-relay' && campaignActive.*\}\s*$",
-              "              title={entry.label}",
-              source,
-          )
-          source = re.sub(
-              r"(?m)^\s*\{entry\.kind === 'api-relay' && campaignActive && \(\n"
-              r"\s*<span className=\"api-relay-campaign-badge\">.*?</span>\n"
-              r"\s*\)\}\n",
-              "",
-              source,
-          )
-          source = re.sub(
-              r"(?m)^\s*\{entry\.kind === 'api-relay' && campaignActive && \(\n"
-              r"\s*<span className=\{.*api-relay-campaign-badge.*\n"
-              r".*?</span>\n"
-              r"\s*\)\}\n",
-              "",
+              r"(?s)\s*\{entry\.kind === 'api-relay' && campaignActive && \(\s*<span\b[^>]*api-relay-campaign-badge.*?</span>\s*\)\}\s*",
+              "\n",
               source,
           )
           forbidden = ("useApiKeyFunCampaign", "campaignActive", "api-relay-campaign-badge", "SideNavCampaign.css", "apiKeyFun.campaign")
