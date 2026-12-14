@@ -42,7 +42,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          CHECK_UPSTREAM: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream) }}
+          CHECK_UPSTREAM: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream) || (github.event_name == 'push' && github.ref == 'refs/heads/ad-free') }}
         run: |
           set -euo pipefail
           if [[ "$CHECK_UPSTREAM" != true ]]; then
@@ -125,8 +125,66 @@ jobs:
           base="$(git rev-parse HEAD)"
           git fetch --no-tags https://github.com/jlcodes99/cockpit-tools.git "refs/tags/$RELEASE_TAG"
           upstream="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            merge --no-edit --no-ff "$upstream"
+          if ! git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            merge --no-edit --no-ff "$upstream"; then
+            expected_conflicts="$(printf '%s\n' \
+              'src-tauri/src/modules/antigravity_proxy_tests.rs' \
+              'src/components/layout/SideNav.tsx' | sort)"
+            actual_conflicts="$(git diff --name-only --diff-filter=U | sort)"
+            if [[ "$actual_conflicts" != "$expected_conflicts" ]]; then
+              echo '::error::Unexpected upstream merge conflicts:'
+              printf '%s\n' "$actual_conflicts"
+              exit 1
+            fi
+
+            # Use the v1.6.0 versions, then remove only the campaign badge
+            # so the ad-free build retains the updated upstream navigation.
+            git checkout --theirs -- \
+              src-tauri/src/modules/antigravity_proxy_tests.rs \
+              src/components/layout/SideNav.tsx
+
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("src/components/layout/SideNav.tsx")
+          source = path.read_text(encoding="utf-8")
+          source = source.replace("import { useApiKeyFunCampaign } from '../../hooks/useApiKeyFunCampaign';\n", "")
+          source = source.replace("import './SideNavCampaign.css';\n", "")
+          source = source.replace("  const campaignActive = useApiKeyFunCampaign();\n", "")
+          source = re.sub(
+              r"(?m)^\s*title=\{entry\.kind === 'api-relay' && campaignActive.*\}\s*$",
+              "              title={entry.label}",
+              source,
+          )
+          source = re.sub(
+              r"(?m)^\s*\{entry\.kind === 'api-relay' && campaignActive && \(\n"
+              r"\s*<span className=\"api-relay-campaign-badge\">.*?</span>\n"
+              r"\s*\)\}\n",
+              "",
+              source,
+          )
+          source = re.sub(
+              r"(?m)^\s*\{entry\.kind === 'api-relay' && campaignActive && \(\n"
+              r"\s*<span className=\{.*api-relay-campaign-badge.*\n"
+              r".*?</span>\n"
+              r"\s*\)\}\n",
+              "",
+              source,
+          )
+          forbidden = ("useApiKeyFunCampaign", "campaignActive", "api-relay-campaign-badge", "SideNavCampaign.css", "apiKeyFun.campaign")
+          remaining = [token for token in forbidden if token in source]
+          if remaining:
+              raise SystemExit("Ad-free SideNav cleanup incomplete: " + ", ".join(remaining))
+          path.write_text(source, encoding="utf-8")
+          PY
+
+            git add -- \
+              src-tauri/src/modules/antigravity_proxy_tests.rs \
+              src/components/layout/SideNav.tsx
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --no-edit
+          fi
 
           version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
           if [[ "v$version" != "$RELEASE_TAG" ]]; then
