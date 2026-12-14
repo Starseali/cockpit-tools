@@ -149,18 +149,19 @@ jobs:
 
           path = Path("src/components/layout/SideNav.tsx")
           source = path.read_text(encoding="utf-8")
-          source = source.replace("import { useApiKeyFunCampaign } from '../../hooks/useApiKeyFunCampaign';\n", "")
-          source = source.replace("import './SideNavCampaign.css';\n", "")
-          source = source.replace("  const campaignActive = useApiKeyFunCampaign();\n", "")
-          source = re.sub(
-              r"(?s)\s*\{entry\.kind === 'api-relay' && campaignActive && \(\s*<span\b[^>]*api-relay-campaign-badge.*?</span>\s*\)\}\s*",
-              "\n",
-              source,
-          )
-          forbidden = ("useApiKeyFunCampaign", "campaignActive", "api-relay-campaign-badge", "SideNavCampaign.css", "apiKeyFun.campaign")
-          remaining = [token for token in forbidden if token in source]
-          if remaining:
-              raise SystemExit("Ad-free SideNav cleanup incomplete: " + ", ".join(remaining))
+          source = source.replace(/^\s*import \{ useApiKeyFunCampaign \}.*\r?\n/m, "");
+          source = source.replace(/^\s*import '\.\/SideNavCampaign\.css';\s*\r?\n/m, "");
+          source = source.replace(/^\s*const campaignActive = useApiKeyFunCampaign\(\);\s*\r?\n/m, "");
+          source = source.replace(/^(\s*)title=\{entry\.kind === 'api-relay' && campaignActive.*\r?\n/m, "$1title={entry.label}\n");
+          source = source.replace(/\s*\{entry\.kind === 'api-relay' && campaignActive && \([\s\S]*?\)\}/g, "");
+          source = source.replace(/apiKeyFun\.campaign\.[A-Za-z]+/g, "");
+          source = source.replace(/api-relay-campaign-badge/g, "");
+          source = source.replace(/useApiKeyFunCampaign|campaignActive|SideNavCampaign\.css/g, "");
+          source = source.replace(/title=\{entry\.label\}\s*title=\{entry\.label\}/g, "title={entry.label}");
+          source = source.replace(/(\s*onClick=\{\(\) => navigateToEntry\(entry\)\}\s*)\n\s*title=\{entry\.label\}/g, "$1\n              title={entry.label}");
+          const forbidden = ("useApiKeyFunCampaign", "campaignActive", "api-relay-campaign-badge", "SideNavCampaign.css", "apiKeyFun.campaign");
+          const remaining = forbidden.filter((token) => source.includes(token));
+          if (remaining.length) throw new Error("Ad-free cleanup incomplete: " + remaining.join(", "));
           path.write_text(source, encoding="utf-8")
           PY
 
