@@ -122,11 +122,18 @@ jobs:
           RELEASE_TAG: ${{ steps.select.outputs.release_tag }}
         run: |
           set -euo pipefail
+          cp .github/scripts/check-ad-free.cjs "$RUNNER_TEMP/check-ad-free.cjs"
+          node --check "$RUNNER_TEMP/check-ad-free.cjs"
           base="$(git rev-parse HEAD)"
           git fetch --no-tags https://github.com/jlcodes99/cockpit-tools.git "refs/tags/$RELEASE_TAG"
           upstream="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            merge --no-edit --no-ff "$upstream"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-edit --no-ff "$upstream"; then
+            node "$RUNNER_TEMP/check-ad-free.cjs" --resolve
+            git commit --no-edit
+          fi
+          node "$RUNNER_TEMP/check-ad-free.cjs"
 
           version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
           if [[ "v$version" != "$RELEASE_TAG" ]]; then
@@ -190,6 +197,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Check ad-free UI before compiling
+        run: |
+          node --check .github/scripts/check-ad-free.cjs
+          node .github/scripts/check-ad-free.cjs
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Tauri Linux build dependencies
         run: |
@@ -287,6 +298,7 @@ jobs:
                   raise SystemExit(f"Expected one package ending in {suffix}")
           PY
           sha256sum --check --strict SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
   record-verified:
     name: Record the verified version
