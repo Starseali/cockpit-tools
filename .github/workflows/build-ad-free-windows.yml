@@ -1,15 +1,6 @@
 name: Ad-free Windows packages
 
 on:
-  push:
-    branches:
-      - ad-free-v1.5.5-port
-      - ad-free
-  pull_request:
-    branches:
-      - ad-free
-  schedule:
-    - cron: "17 0,12 * * *"
   workflow_dispatch:
     inputs:
       check_upstream:
@@ -22,8 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ad-free-windows-${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream) || (github.event_name == 'push' && github.ref == 'refs/heads/ad-free')) && 'upstream' || github.ref }}
-  cancel-in-progress: ${{ (github.event_name == 'push' && github.ref != 'refs/heads/ad-free') || github.event_name == 'pull_request' }}
+  group: ad-free-windows-${{ inputs.check_upstream && 'upstream' || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   prepare:
@@ -32,7 +23,7 @@ jobs:
     outputs:
       build: ${{ steps.select.outputs.build }}
       release_tag: ${{ steps.select.outputs.release_tag }}
-      record_tag: ${{ steps.select.outputs.release_tag || steps.branch-version.outputs.tag }}
+      record_tag: ${{ steps.select.outputs.release_tag }}
       base_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.base_sha || github.sha }}
       source_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.source_sha || github.sha }}
       bundle_name: ${{ steps.merge.outputs.bundle_name }}
@@ -42,7 +33,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          CHECK_UPSTREAM: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.check_upstream) }}
+          CHECK_UPSTREAM: ${{ inputs.check_upstream }}
         run: |
           set -euo pipefail
           if [[ "$CHECK_UPSTREAM" != true ]]; then
@@ -67,7 +58,7 @@ jobs:
             exit 1
           fi
 
-          # v1.5.5 was built and verified before this scheduled workflow.
+          # v1.5.5 was built and verified before this workflow.
           baseline=1.5.5
           if [[ "$(printf '%s\n%s\n' "$baseline" "${latest_tag#v}" | sort -V | tail -n 1)" == "$baseline" ]]; then
             echo "Official release $latest_tag is at or below the verified baseline."
@@ -87,33 +78,11 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
-        if: steps.select.outputs.release_tag != '' || (github.event_name == 'push' && github.ref == 'refs/heads/ad-free')
+        if: steps.select.outputs.release_tag != ''
         with:
-          ref: ${{ steps.select.outputs.release_tag != '' && 'ad-free' || github.sha }}
+          ref: ad-free
           fetch-depth: 0
           persist-credentials: false
-      - name: Identify the upstream version already merged into ad-free
-        id: branch-version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/ad-free'
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            exit 0
-          fi
-
-          upstream=https://github.com/jlcodes99/cockpit-tools.git
-          tag="v$version"
-          ref="refs/tags/$tag"
-          tagged_release="$(git ls-remote --refs "$upstream" "$ref")"
-          if [[ -z "$tagged_release" ]]; then
-            exit 0
-          fi
-          git fetch --no-tags "$upstream" "$ref"
-          if git merge-base --is-ancestor 'FETCH_HEAD^{commit}' HEAD; then
-            echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          fi
       - name: Merge the official release in the runner
         id: merge
         if: steps.select.outputs.release_tag != ''
