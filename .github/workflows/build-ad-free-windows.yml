@@ -1,35 +1,132 @@
 name: Ad-free Windows packages
 
 on:
-  push:
-    branches:
-      - one-off/windows-v1.6.4-4e147b6f
+  workflow_dispatch:
+    inputs:
+      check_upstream:
+        description: Check the latest official Cockpit release before building
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ad-free-windows-upstream
+  group: ad-free-windows-${{ inputs.check_upstream && 'upstream' || github.ref }}
   cancel-in-progress: false
 
 jobs:
   prepare:
     name: Select and prepare build source
-    if: github.event.created == true
     runs-on: ubuntu-latest
     outputs:
-      build: 'true'
-      record_tag: 'v1.6.4'
-      base_sha: '4e147b6fcd000d7ed2b45b16d94cc84263e5b467'
-      source_sha: '4e147b6fcd000d7ed2b45b16d94cc84263e5b467'
-      bundle_name: ''
+      build: ${{ steps.select.outputs.build }}
+      release_tag: ${{ steps.select.outputs.release_tag }}
+      record_tag: ${{ steps.select.outputs.release_tag }}
+      base_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.base_sha || github.sha }}
+      source_sha: ${{ steps.select.outputs.release_tag != '' && steps.merge.outputs.source_sha || github.sha }}
+      bundle_name: ${{ steps.merge.outputs.bundle_name }}
     steps:
+      - name: Check whether the latest official release needs a build
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_UPSTREAM: ${{ inputs.check_upstream }}
+        run: |
+          set -euo pipefail
+          if [[ "$CHECK_UPSTREAM" != true ]]; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! latest_tag="$(curl -fsSL --retry 2 --retry-max-time 25 --connect-timeout 5 --max-time 12 \
+            https://api.github.com/repos/jlcodes99/cockpit-tools/releases/latest | jq -er '.tag_name')"; then
+            echo 'Release API lookup failed. Checking the official latest release page.'
+            release_prefix='https://github.com/jlcodes99/cockpit-tools/releases/tag/'
+            release_url="$(curl -fsSLI --proto '=https' --proto-redir '=https' --retry 2 --retry-max-time 25 --connect-timeout 5 --max-time 12 \
+              --output /dev/null --write-out '%{url_effective}' https://github.com/jlcodes99/cockpit-tools/releases/latest)"
+            if [[ "$release_url" != "$release_prefix"* ]]; then
+              echo '::error::The official latest release page did not resolve to a Cockpit release tag.'
+              exit 1
+            fi
+            latest_tag="${release_url#"$release_prefix"}"
+          fi
+          if [[ ! "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected official release tag: $latest_tag"
+            exit 1
+          fi
+
+          # v1.5.5 was built and verified before this workflow.
+          baseline=1.5.5
+          if [[ "$(printf '%s\n%s\n' "$baseline" "${latest_tag#v}" | sort -V | tail -n 1)" == "$baseline" ]]; then
+            echo "Official release $latest_tag is at or below the verified baseline."
+            exit 0
+          fi
+
+          verified_ref="refs/tags/ad-free-verified-$latest_tag"
+          matching_refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/${verified_ref#refs/}" --jq '.[].ref')"
+          if grep -Fqx -- "$verified_ref" <<< "$matching_refs"; then
+            echo "A verified build of $latest_tag already exists."
+            exit 0
+          fi
+
+          {
+            echo 'build=true'
+            echo "release_tag=$latest_tag"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
+        if: steps.select.outputs.release_tag != ''
         with:
-          ref: '4e147b6fcd000d7ed2b45b16d94cc84263e5b467'
+          ref: ad-free
+          fetch-depth: 0
           persist-credentials: false
-      - name: Confirm the requested version
-        run: node -e "require('node:assert/strict').equal(require('./package.json').version, '1.6.4')"
+      - name: Merge the official release in the runner
+        id: merge
+        if: steps.select.outputs.release_tag != ''
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.select.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          cp .github/scripts/check-ad-free.cjs "$RUNNER_TEMP/check-ad-free.cjs"
+          node --check "$RUNNER_TEMP/check-ad-free.cjs"
+          base="$(git rev-parse HEAD)"
+          git fetch --no-tags https://github.com/jlcodes99/cockpit-tools.git "refs/tags/$RELEASE_TAG"
+          upstream="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-edit --no-ff "$upstream"; then
+            node "$RUNNER_TEMP/check-ad-free.cjs" --resolve
+            git commit --no-edit
+          fi
+          node "$RUNNER_TEMP/check-ad-free.cjs"
+
+          version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+          if [[ "v$version" != "$RELEASE_TAG" ]]; then
+            echo "::error::Merged package version v$version does not match $RELEASE_TAG."
+            exit 1
+          fi
+
+          source="$(git rev-parse HEAD)"
+          {
+            echo "base_sha=$base"
+            echo "source_sha=$source"
+          } >> "$GITHUB_OUTPUT"
+          if [[ "$source" != "$base" ]]; then
+            git bundle create "$RUNNER_TEMP/cockpit-source.bundle" HEAD "^$base"
+            echo "bundle_name=cockpit-ad-free-source-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.merge.outputs.bundle_name != ''
+        with:
+          name: ${{ steps.merge.outputs.bundle_name }}
+          path: ${{ runner.temp }}/cockpit-source.bundle
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
   verify:
     name: Verify ad-free source
@@ -196,4 +293,4 @@ jobs:
             exit 0
           fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f "ref=$verified_ref" -f "sha=4e147b6fcd000d7ed2b45b16d94cc84263e5b467" --jq .ref
+            -f "ref=$verified_ref" -f "sha=$GITHUB_SHA" --jq .ref
