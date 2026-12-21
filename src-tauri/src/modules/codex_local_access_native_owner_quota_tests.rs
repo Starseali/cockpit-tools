@@ -782,15 +782,12 @@ async fn partial_account_read_affinity_save_keeps_persisted_member_and_scoped_ke
 
 #[tokio::test]
 async fn owner_quota_queued_refresh_reloads_persisted_snapshot() {
-    let Some(data_dir) = isolated_owner_test_dir(concat!(
+    let Some(_data_dir) = isolated_owner_test_dir(concat!(
         module_path!(),
         "::owner_quota_queued_refresh_reloads_persisted_snapshot"
     )) else {
         return;
     };
-    let accounts_dir = data_dir.join("codex_accounts");
-    fs::create_dir(&accounts_dir).unwrap();
-    let account_path = accounts_dir.join("pool-a.json");
     let (_root, mut host, request) = fixture(None);
     set_owner_usable(&mut host);
     host.collection_override
@@ -802,7 +799,7 @@ async fn owner_quota_queued_refresh_reloads_persisted_snapshot() {
         .await
         .unwrap();
     let mut account = host.account_overrides.remove("pool-a").unwrap();
-    fs::write(&account_path, serde_json::to_vec(&account).unwrap()).unwrap();
+    codex_account::save_account(&account).unwrap();
     let mut queued = native_contract::Host::route(&host, &caller, request);
     tokio::select! {
         _ = &mut queued => panic!("route completed before entering concurrency queue"),
@@ -814,7 +811,11 @@ async fn owner_quota_queued_refresh_reloads_persisted_snapshot() {
     let quota = account.quota.as_mut().unwrap();
     quota.hourly_percentage = 0;
     quota.hourly_reset_time = Some(reset);
-    fs::write(&account_path, serde_json::to_vec(&account).unwrap()).unwrap();
+    // Use the normal write path so the routing snapshot is invalidated before admission.
+    codex_account::save_account(&account).unwrap();
+    let saved = codex_account::load_account(&account.id).unwrap().quota.unwrap();
+    assert_eq!(saved.hourly_percentage, 0);
+    assert_eq!(saved.hourly_reset_time, Some(reset));
     assert!(host.cooldowns.lock().unwrap().is_empty());
     drop(busy);
     let error = queued
