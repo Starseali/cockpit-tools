@@ -372,9 +372,21 @@ export function SideNav({
     };
     window.addEventListener('resize', onResize);
 
+    const lastObservedHeights = new WeakMap<Element, number>();
     const resizeObserver = typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => {
-        recalculateClassicAdaptiveScale();
+      ? new ResizeObserver((entries) => {
+        let heightChanged = false;
+        for (const entry of entries) {
+          const nextHeight = Math.round(entry.contentRect.height * 10) / 10;
+          const prevHeight = lastObservedHeights.get(entry.target);
+          if (prevHeight === undefined || Math.abs(nextHeight - prevHeight) >= 0.5) {
+            lastObservedHeights.set(entry.target, nextHeight);
+            heightChanged = true;
+          }
+        }
+        if (heightChanged) {
+          recalculateClassicAdaptiveScale();
+        }
       })
       : null;
 
@@ -422,7 +434,11 @@ export function SideNav({
       aria-label={title}
     >
       <Icon size={isClassicLayout ? toolIconSize : 20} />
-      {showClassicLabels && <span className="nav-item-text">{label}</span>}
+      {isClassicLayout && (
+        <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+          {label}
+        </span>
+      )}
       {!isClassicLayout && <span className="tooltip">{title}</span>}
     </button>
   ));
@@ -805,11 +821,13 @@ export function SideNav({
           title={t('nav.dashboard')}
         >
           <GaugeCircle size={isClassicLayout ? classicMainIconSize : 20} />
-          {showClassicLabels ? (
-            <span className="nav-item-text">{t('nav.dashboard')}</span>
-          ) : !isClassicLayout ? (
+          {isClassicLayout ? (
+            <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+              {t('nav.dashboard')}
+            </span>
+          ) : (
             <span className="tooltip">{t('nav.dashboard')}</span>
-          ) : null}
+          )}
         </button>
 
         {sidebarMenuEntries.map((entry) => {
@@ -822,11 +840,13 @@ export function SideNav({
               title={entry.label}
             >
               {renderEntryIcon(entry, isClassicLayout ? classicMainIconSize : 20)}
-              {showClassicLabels ? (
-                <span className="nav-item-text">{entry.label}</span>
-              ) : !isClassicLayout ? (
+              {isClassicLayout ? (
+                <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+                  {entry.label}
+                </span>
+              ) : (
                 <span className="tooltip">{entry.label}</span>
-              ) : null}
+              )}
             </button>
           );
         })}
@@ -838,11 +858,13 @@ export function SideNav({
           title={t('nav.morePlatforms', '更多平台')}
         >
           <LayoutGrid size={isClassicLayout ? classicMainIconSize : 20} />
-          {showClassicLabels ? (
-            <span className="nav-item-text">{t('nav.morePlatforms', '更多平台')}</span>
-          ) : !isClassicLayout ? (
+          {isClassicLayout ? (
+            <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+              {t('nav.morePlatforms', '更多平台')}
+            </span>
+          ) : (
             <span className="tooltip">{t('nav.morePlatforms', '更多平台')}</span>
-          ) : null}
+          )}
         </button>
 
         {morePopoverContent && (
@@ -863,7 +885,9 @@ export function SideNav({
             aria-label={t('codex.proxy.management')}
           >
             <Globe2 size={toolIconSize} />
-            {showClassicLabels && <span className="nav-item-text">{t('nav.toolLabels.proxy')}</span>}
+            <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+              {t('nav.toolLabels.proxy')}
+            </span>
           </button>
           <button
             className={`nav-item ${page === '2fa' && !shouldLockActiveOnMore ? 'active' : ''}`}
@@ -872,7 +896,9 @@ export function SideNav({
             aria-label={t('nav.2faManager')}
           >
             <ShieldCheck size={toolIconSize} />
-            {showClassicLabels && <span className="nav-item-text">{t('nav.toolLabels.twoFactor')}</span>}
+            <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+              {t('nav.toolLabels.twoFactor')}
+            </span>
           </button>
 
           <button
@@ -882,7 +908,9 @@ export function SideNav({
             aria-label={t('nav.logs')}
           >
             <FileText size={toolIconSize} />
-            {showClassicLabels && <span className="nav-item-text">{t('nav.toolLabels.logs')}</span>}
+            <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+              {t('nav.toolLabels.logs')}
+            </span>
           </button>
 
           <button
@@ -892,7 +920,9 @@ export function SideNav({
             aria-label={t('nav.settings')}
           >
             <Settings size={toolIconSize} />
-            {showClassicLabels && <span className="nav-item-text">{t('nav.toolLabels.settings')}</span>}
+            <span className="nav-item-text" aria-hidden={isClassicCollapsed || undefined}>
+              {t('nav.toolLabels.settings')}
+            </span>
           </button>
         </div>
       )}
